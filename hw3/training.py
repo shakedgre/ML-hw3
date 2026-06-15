@@ -238,7 +238,11 @@ class VAETrainer(Trainer):
         loss, data_loss = None, None
         # TODO: Train a VAE on one batch.
         # ====== YOUR CODE: ======
-
+        self.optimizer.zero_grad()
+        xr, z_mu, z_log_sigma2 = self.model(x)
+        loss, data_loss, _ = self.loss_fn(x, xr, z_mu, z_log_sigma2)
+        loss.backward()
+        self.optimizer.step()
         # ========================
 
         return BatchResult(loss.item(), 1 / data_loss.item())
@@ -252,7 +256,8 @@ class VAETrainer(Trainer):
             pass
             # TODO: Evaluate a VAE on one batch.
             # ====== YOUR CODE: ======
-   
+            xr, z_mu, z_log_sigma2 = self.model(x)
+            loss, data_loss, _ = self.loss_fn(x, xr, z_mu, z_log_sigma2)
             # ========================
 
         return BatchResult(loss.item(), 1 / data_loss.item())

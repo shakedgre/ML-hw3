@@ -19,7 +19,12 @@ class EncoderCNN(nn.Module):
         #  use pooling or only strides, use any activation functions,
         #  use BN or Dropout, etc.
         # ====== YOUR CODE: ======
-
+        modules.extend([
+            nn.Conv2d(in_channels, 64, 4, stride=2, padding=1), nn.BatchNorm2d(64), nn.LeakyReLU(0.2, inplace=True),
+            nn.Conv2d(64, 128, 4, stride=2, padding=1), nn.BatchNorm2d(128), nn.LeakyReLU(0.2, inplace=True),
+            nn.Conv2d(128, 256, 4, stride=2, padding=1), nn.BatchNorm2d(256), nn.LeakyReLU(0.2, inplace=True),
+            nn.Conv2d(256, out_channels, 4, stride=2, padding=1), nn.BatchNorm2d(out_channels), nn.LeakyReLU(0.2, inplace=True),
+        ])
         # ========================
         self.cnn = nn.Sequential(*modules)
 
@@ -42,7 +47,12 @@ class DecoderCNN(nn.Module):
         #  output should be a batch of images, with same dimensions as the
         #  inputs to the Encoder were.
         # ====== YOUR CODE: ======
-
+        modules.extend([
+            nn.ConvTranspose2d(in_channels, 256, 4, stride=2, padding=1), nn.BatchNorm2d(256), nn.ReLU(inplace=True),
+            nn.ConvTranspose2d(256, 128, 4, stride=2, padding=1), nn.BatchNorm2d(128), nn.ReLU(inplace=True),
+            nn.ConvTranspose2d(128, 64, 4, stride=2, padding=1), nn.BatchNorm2d(64), nn.ReLU(inplace=True),
+            nn.ConvTranspose2d(64, out_channels, 4, stride=2, padding=1),
+        ])
         # ========================
         self.cnn = nn.Sequential(*modules)
 
@@ -70,7 +80,9 @@ class VAE(nn.Module):
 
         # TODO: Add more layers as needed for encode() and decode().
         # ====== YOUR CODE: ======
-
+        self.fc_mu = nn.Linear(n_features, z_dim)
+        self.fc_log_sigma2 = nn.Linear(n_features, z_dim)
+        self.fc_decode = nn.Linear(z_dim, n_features)
         # ========================
 
     def _check_features(self, in_size):
@@ -94,6 +106,9 @@ class VAE(nn.Module):
         #     log_sigma2 (mean and log variance) of q(Z|x).
         #  2. Apply the reparametrization trick to obtain z.
         # ====== YOUR CODE: ======
+        h = torch.flatten(self.features_encoder(x), start_dim=1)
+        mu, log_sigma2 = self.fc_mu(h), self.fc_log_sigma2(h)
+        z = mu + torch.exp(0.5 * log_sigma2) * torch.randn_like(mu)
         # ========================
 
         return z, mu, log_sigma2
@@ -107,7 +122,8 @@ class VAE(nn.Module):
         #  1. Convert latent z to features h with a linear layer.
         #  2. Apply features decoder.
         # ====== YOUR CODE: ======
-
+        h = self.fc_decode(z).view(z.size(0), *self.features_shape)
+        x_rec = self.features_decoder(h)
         # ========================
 
         # Scale to [-1, 1] (same dynamic range as original images).
@@ -127,7 +143,7 @@ class VAE(nn.Module):
             #    Instead of sampling from N(psi(z), sigma2 I), we'll just take
             #    the mean, i.e. psi(z).
             # ====== YOUR CODE: ======
-
+            samples = list(self.decode(torch.randn(n, self.z_dim, device=device)))
             # ========================
 
         # Detach and move to CPU for display purposes
@@ -160,7 +176,10 @@ def vae_loss(x, xr, z_mu, z_log_sigma2, x_sigma2):
     #  1. The covariance matrix of the posterior is diagonal.
     #  2. You need to average over the batch dimension.
     # ====== YOUR CODE: ======
-
+    dx = x[0].numel()
+    data_loss = ((x - xr).pow(2).flatten(1).sum(dim=1) / (x_sigma2 * dx)).mean()
+    kldiv_loss = (torch.exp(z_log_sigma2) + z_mu.pow(2) - 1 - z_log_sigma2).sum(dim=1).mean()
+    loss = data_loss + kldiv_loss
     # ========================
 
     return loss, data_loss, kldiv_loss
